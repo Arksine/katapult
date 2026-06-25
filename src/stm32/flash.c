@@ -245,3 +245,38 @@ flash_complete(void)
 {
     return page_write_count;
 }
+
+#if CONFIG_STM32_RESERVE_FLASH_FLAG
+/* Reserved page immediately before the application start (see
+ * CONFIG_STM32_RESERVE_FLASH_FLAG / armcm_link.lds.S).
+ * Erased at the start of a flash session; magic written on successful completion.
+ */
+extern uint32_t _flash_flag_start;
+#define FLASH_FLAG_ADDRESS  ((uint32_t)&_flash_flag_start)
+#define FLASH_COMPLETE_MAGIC 0x7C4A8D3FUL
+
+void
+flash_flag_erase(void)
+{
+    unlock_flash();
+    erase_page(FLASH_FLAG_ADDRESS);
+    lock_flash();
+}
+
+void
+flash_flag_write(void)
+{
+    uint32_t data[CONFIG_BLOCK_SIZE / 4];
+    memset(data, 0xff, sizeof(data));
+    data[0] = FLASH_COMPLETE_MAGIC;
+    unlock_flash();
+    write_block(FLASH_FLAG_ADDRESS, data);
+    lock_flash();
+}
+
+int
+flash_flag_check(void)
+{
+    return *(volatile uint32_t *)FLASH_FLAG_ADDRESS == FLASH_COMPLETE_MAGIC;
+}
+#endif

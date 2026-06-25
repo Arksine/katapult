@@ -9,9 +9,17 @@
 OUTPUT_FORMAT("elf32-littlearm", "elf32-littlearm", "elf32-littlearm")
 OUTPUT_ARCH(arm)
 
+
 MEMORY
 {
+#if CONFIG_STM32_RESERVE_FLASH_FLAG
+  rom (rx) : ORIGIN = CONFIG_FLASH_START , LENGTH = CONFIG_LAUNCH_APP_ADDRESS - CONFIG_FLASH_START - CONFIG_FLASH_FLAG_SIZE
+  // Page reserved for the flash-completion flag (see stm32/flash.c: flash_flag_*),
+  // sitting immediately before the application start.
+  flashflag (rx) : ORIGIN = CONFIG_LAUNCH_APP_ADDRESS - CONFIG_FLASH_FLAG_SIZE , LENGTH = CONFIG_FLASH_FLAG_SIZE
+#else
   rom (rx) : ORIGIN = CONFIG_FLASH_START , LENGTH = CONFIG_FLASH_SIZE
+#endif
   ram (rwx) : ORIGIN = CONFIG_RAM_START , LENGTH = CONFIG_RAM_SIZE
 }
 
@@ -68,6 +76,15 @@ SECTIONS
     {
         . = . + 8;
     } > ram
+
+#if CONFIG_STM32_RESERVE_FLASH_FLAG
+    .flash_flag (NOLOAD) :
+    {
+        _flash_flag_start = .;
+        _unused_flash_flag_start = . + 4; // flash flag only uses first 4 bytes, rest unused
+        . = . + CONFIG_FLASH_FLAG_SIZE;
+    } > flashflag
+#endif
 
     /DISCARD/ : {
         // The .init/.fini sections are used by __libc_init_array(), but
