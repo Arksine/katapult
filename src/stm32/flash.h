@@ -10,11 +10,11 @@ int flash_complete(void);
 #if CONFIG_STM32_RESERVE_FLASH_FLAG
 /* Flash complete flag — reserved page immediately before the application
  * start (CONFIG_STM32_RESERVE_FLASH_FLAG, see armcm_link.lds.S).
- * Present (magic written) = last flash completed successfully.
- * Absent (erased, 0xFF)   = flash incomplete or never run; bootloader stays indefinitely.
+ * Erased (0xFF, the default and also the post-success state) = trust the app.
+ * Not erased (arbitrary magic value written) = a flash session is in progress; bootloader stays indefinitely.
  */
-void flash_flag_erase(void);
-void flash_flag_write(void);
+void flash_flag_mark_complete(void);
+void flash_flag_mark_in_progress(void);
 int flash_flag_check(void);
 #endif
 

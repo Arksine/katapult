@@ -249,14 +249,16 @@ flash_complete(void)
 #if CONFIG_STM32_RESERVE_FLASH_FLAG
 /* Reserved page immediately before the application start (see
  * CONFIG_STM32_RESERVE_FLASH_FLAG / armcm_link.lds.S).
- * Erased at the start of a flash session; magic written on successful completion.
+ * Erased (the default, also restored on success) = last flash OK, or none
+ * ever run. Magic written while a flash session is in progress = do not
+ * trust the app.
  */
 extern uint32_t _flash_flag_start;
 #define FLASH_FLAG_ADDRESS  ((uint32_t)&_flash_flag_start)
-#define FLASH_COMPLETE_MAGIC 0x7C4A8D3FUL
+#define FLASH_IN_PROGRESS_MAGIC 0xB4A5E97DUL
 
 void
-flash_flag_erase(void)
+flash_flag_mark_complete(void)
 {
     unlock_flash();
     erase_page(FLASH_FLAG_ADDRESS);
@@ -264,12 +266,13 @@ flash_flag_erase(void)
 }
 
 void
-flash_flag_write(void)
+flash_flag_mark_in_progress(void)
 {
     uint32_t data[CONFIG_BLOCK_SIZE / 4];
     memset(data, 0xff, sizeof(data));
-    data[0] = FLASH_COMPLETE_MAGIC;
+    data[0] = FLASH_IN_PROGRESS_MAGIC;
     unlock_flash();
+    erase_page(FLASH_FLAG_ADDRESS);
     write_block(FLASH_FLAG_ADDRESS, data);
     lock_flash();
 }
@@ -277,6 +280,6 @@ flash_flag_write(void)
 int
 flash_flag_check(void)
 {
-    return *(volatile uint32_t *)FLASH_FLAG_ADDRESS == FLASH_COMPLETE_MAGIC;
+    return check_erased(FLASH_FLAG_ADDRESS, 4);
 }
 #endif

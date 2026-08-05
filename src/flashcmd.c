@@ -87,7 +87,7 @@ command_write_block(uint32_t *data)
 {
 #if CONFIG_STM32_RESERVE_FLASH_FLAG
     if (!is_in_transfer)
-        flash_flag_erase();  // invalidate flag before first write
+        flash_flag_mark_in_progress();  // invalidate flag before first write
 #endif
     is_in_transfer = 1;
     if (command_get_arg_count(data) != (CONFIG_BLOCK_SIZE / 4) + 1)
@@ -116,7 +116,7 @@ command_eof(uint32_t *data)
         return;
     }
 #if CONFIG_STM32_RESERVE_FLASH_FLAG
-    flash_flag_write();  // mark flash as successfully completed
+    flash_flag_mark_complete();  // mark flash as successfully completed
 #endif
     uint32_t out[4];
     out[2] = cpu_to_le32(ret);
