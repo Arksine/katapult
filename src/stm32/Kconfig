@@ -515,6 +515,14 @@ config LAUNCH_APP_ADDRESS
     default 0x8001000 if STM32_APP_START_1000
     default 0x8008000
 
+config NOMADIC_BMS_BOARD
+    bool "Nomadic BMS_balancer board init (PA4 STB low, BQ REG2 on, IWDG kick)"
+    depends on MACH_STM32G431
+    default n
+    help
+        Drives PA4 (TCAN3414 STB) low, switches BQ7694202 REG2 (CAN
+        transceiver supply) on over I2C2 PA8/PA9 and kicks the IWDG.
+
 config STM32_RESERVE_FLASH_FLAG
     bool "Reserve a flash page below the application for a flash-completion flag"
     default n

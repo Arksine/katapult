@@ -48,3 +48,32 @@ application.
 - `src/flashcmd.c` — erase/write the flag around a flash session.
 - `src/stm32/flash.c`, `src/stm32/flash.h` — flag erase/write/check.
 - `src/generic/armcm_link.lds.S` — reserved memory region + linker symbols.
+
+## Nomadic BMS_balancer board support (rev B)
+
+Opt-in board init for the 6S BMS (STM32G431 + BQ7694202 + TCAN3414), where the
+pack is sealed and CAN through the XT90 is the only access.
+
+- New Kconfig option `CONFIG_NOMADIC_BMS_BOARD` (default: off, STM32G431 only).
+- `src/stm32/bms_board.c`:
+  - init: drives **PA4 low** (TCAN3414 STB -> normal mode; STB has an internal
+    pull-up and the board has no pull-down fitted).
+  - first task run: switches **BQ REG2 on** over I2C2 (PA8 SDA / PA9 SCL, BQ
+    address 0x08, CRC on). REG2 supplies the CAN transceiver and is off after a
+    BQ power-on reset; before this only the application switched it on, so a pack
+    with a missing or broken application could not be reached. Same rule as the
+    application: read REG12 Config (0x9236), keep the REG1 bits (MCU supply), set
+    REG2 3.3 V + enable via REG12_CONTROL (0x0098); touch nothing if the read fails
+    or REG1 is not enabled. Up to 5 tries, ~30 ms when the BQ answers.
+  - every task run: **kicks the IWDG**. The application starts a 4 s IWDG, which
+    keeps running after the reset into the bootloader and cannot be stopped; a
+    long CAN flash would otherwise be cut by a watchdog reset. Writing the reload
+    key is harmless when the IWDG is not running.
+- `src/stm32/bms_minilibc.c`: byte-loop memcpy/memmove/memset/memcmp. The
+  newlib-nano in Ubuntu's arm-none-eabi 13.2 is speed-optimised (~800 bytes more)
+  and the image would no longer fit below the flash-flag page at 0x08001800.
+  Result: 4492 bytes.
+- `configs/nomadic_bms_balancer_revB.config`: the full build config (team BMS
+  config, auto-jump 2 s so the FETs are not delayed at pack connect, LED off).
+
+Build: `make KCONFIG_CONFIG=configs/nomadic_bms_balancer_revB.config`
