@@ -141,6 +141,7 @@ asm(".section .text.armcm_boot.stage_one\n"
     ".global ResetHandler\n"
     ".type ResetHandler, %function\n"
     "ResetHandler:\n"
+    ARMCM_SRAM_INIT_ASM
     "    b reset_handler_stage_two\n"
     );
 extern void ResetHandler();

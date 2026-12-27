@@ -46,7 +46,7 @@ boot_memcpy(void *dest, const void *src, size_t n)
 }
 
 // Main initialization code (called from ResetHandler below)
-static void __noreturn __section(".text.armcm_boot.stage_two")
+void __noreturn __visible __section(".text.armcm_boot.stage_two")
 reset_handler_stage_two(void)
 {
     int i;
@@ -109,14 +109,15 @@ reset_handler_stage_two(void)
 
 // Initial code entry point - invoked by the processor after a reset
 // Reset interrupts and stack to take control from bootloaders
-void __section(".text.armcm_boot.stage_one")
+void __attribute__((naked)) __section(".text.armcm_boot.stage_one")
 ResetHandler(void)
 {
-    __disable_irq();
-
     // Explicitly load the stack pointer, jump to stage two
-    asm volatile("mov sp, %0\n bx %1"
-                 : : "r"(&_stack_end), "r"(reset_handler_stage_two));
+    asm volatile("cpsid i\n"
+                 ARMCM_SRAM_INIT_ASM
+                 "ldr r0, =_stack_end\n"
+                 "mov sp, r0\n"
+                 "b reset_handler_stage_two\n");
 }
 DECL_ARMCM_IRQ(ResetHandler, -15);
 
