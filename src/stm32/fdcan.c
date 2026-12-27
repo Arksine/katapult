@@ -6,6 +6,7 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
+#include "board/irq.h" // irq_save
 #include "command.h" // DECL_CONSTANT_STR
 #include "generic/armcm_boot.h" // armcm_enable_irq
 #include "generic/canbus.h" // canbus_notify_tx
@@ -160,6 +161,7 @@ canhw_set_filter(uint32_t id)
 {
     if (!CONFIG_CANBUS_FILTER)
         return;
+    irqstatus_t flag = irq_save();
     /* Request initialisation */
     SOC_CAN->CCCR |= FDCAN_CCCR_INIT;
     /* Wait the acknowledge */
@@ -191,6 +193,7 @@ canhw_set_filter(uint32_t id)
     barrier();
     SOC_CAN->CCCR &= ~FDCAN_CCCR_CCE;
     SOC_CAN->CCCR &= ~FDCAN_CCCR_INIT;
+    irq_restore(flag);
 }
 
 // This function handles CAN global interrupts
@@ -228,6 +231,11 @@ CAN_IRQHandler(void)
         // Tx
         SOC_CAN->IR = FDCAN_IE_TC;
         canbus_notify_tx();
+    }
+    if (ir & FDCAN_IR_BO) {
+        SOC_CAN->IR = FDCAN_IR_BO;
+        if (SOC_CAN->PSR & FDCAN_PSR_BO)
+            SOC_CAN->CCCR &= ~FDCAN_CCCR_INIT;
     }
 }
 
@@ -329,6 +337,6 @@ can_init(void)
     /*##-3- Configure Interrupts #################################*/
     armcm_enable_irq(CAN_IRQHandler, CAN_IT0_IRQn, 1);
     SOC_CAN->ILE = FDCAN_ILE_EINT0;
-    SOC_CAN->IE = FDCAN_IE_RF0NE | FDCAN_IE_TC;
+    SOC_CAN->IE = FDCAN_IE_RF0NE | FDCAN_IE_TC | FDCAN_IE_BOE;
 }
 DECL_INIT(can_init);
