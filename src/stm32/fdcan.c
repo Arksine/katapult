@@ -6,6 +6,7 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
+#include "board/irq.h" // irq_save
 #include "command.h" // DECL_CONSTANT_STR
 #include "generic/armcm_boot.h" // armcm_enable_irq
 #include "generic/canbus.h" // canbus_notify_tx
@@ -160,6 +161,7 @@ canhw_set_filter(uint32_t id)
 {
     if (!CONFIG_CANBUS_FILTER)
         return;
+    irqstatus_t flag = irq_save();
     /* Request initialisation */
     SOC_CAN->CCCR |= FDCAN_CCCR_INIT;
     /* Wait the acknowledge */
@@ -175,17 +177,23 @@ canhw_set_filter(uint32_t id)
 
 #if CONFIG_MACH_STM32G0 || CONFIG_MACH_STM32G4
     SOC_CAN->RXGFC = ((id ? 3 : 1) << FDCAN_RXGFC_LSS_Pos
-                      | 0x02 << FDCAN_RXGFC_ANFS_Pos);
+                      | 0x02 << FDCAN_RXGFC_ANFS_Pos
+                      | 0x02 << FDCAN_RXGFC_ANFE_Pos
+                      | FDCAN_RXGFC_RRFS | FDCAN_RXGFC_RRFE);
 #elif CONFIG_MACH_STM32H7
     uint32_t flssa = (uint32_t)MSG_RAM.FLS - SRAMCAN_BASE;
     SOC_CAN->SIDFC = flssa | ((id ? 3 : 1) << FDCAN_SIDFC_LSS_Pos);
-    SOC_CAN->GFC = 0x02 << FDCAN_GFC_ANFS_Pos;
+    SOC_CAN->XIDFC = 0;
+    SOC_CAN->GFC = (0x02 << FDCAN_GFC_ANFS_Pos
+                    | 0x02 << FDCAN_GFC_ANFE_Pos
+                    | FDCAN_GFC_RRFS | FDCAN_GFC_RRFE);
 #endif
 
     /* Leave the initialisation mode for the filter */
     barrier();
     SOC_CAN->CCCR &= ~FDCAN_CCCR_CCE;
     SOC_CAN->CCCR &= ~FDCAN_CCCR_INIT;
+    irq_restore(flag);
 }
 
 // This function handles CAN global interrupts
@@ -197,8 +205,8 @@ CAN_IRQHandler(void)
     if (ir & FDCAN_IE_RF0NE) {
         SOC_CAN->IR = FDCAN_IE_RF0NE;
 
-        uint32_t rxf0s = SOC_CAN->RXF0S;
-        if (rxf0s & FDCAN_RXF0S_F0FL) {
+        uint32_t rxf0s;
+        while ((rxf0s = SOC_CAN->RXF0S) & FDCAN_RXF0S_F0FL) {
             // Read and ack data packet
             uint32_t idx = (rxf0s & FDCAN_RXF0S_F0GI) >> FDCAN_RXF0S_F0GI_Pos;
             struct fdcan_fifo *rxf0 = &MSG_RAM.RXF0[idx];
@@ -223,6 +231,11 @@ CAN_IRQHandler(void)
         // Tx
         SOC_CAN->IR = FDCAN_IE_TC;
         canbus_notify_tx();
+    }
+    if (ir & FDCAN_IR_BO) {
+        SOC_CAN->IR = FDCAN_IR_BO;
+        if (SOC_CAN->PSR & FDCAN_PSR_BO)
+            SOC_CAN->CCCR &= ~FDCAN_CCCR_INIT;
     }
 }
 
@@ -324,6 +337,6 @@ can_init(void)
     /*##-3- Configure Interrupts #################################*/
     armcm_enable_irq(CAN_IRQHandler, CAN_IT0_IRQn, 1);
     SOC_CAN->ILE = FDCAN_ILE_EINT0;
-    SOC_CAN->IE = FDCAN_IE_RF0NE | FDCAN_IE_TC;
+    SOC_CAN->IE = FDCAN_IE_RF0NE | FDCAN_IE_TC | FDCAN_IE_BOE;
 }
 DECL_INIT(can_init);
