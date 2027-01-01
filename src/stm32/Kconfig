@@ -197,6 +197,9 @@ config RAM_SIZE
     default 0x5000 if MACH_STM32F103 && !MACH_STM32F103x6 # Ram size of stm32f103x8
     default 0x8000 if MACH_STM32G431
     default 0xa000 if MACH_STM32L412
+    # A stock bootloader running ahead of Katapult may overwrite the
+    # bootloader request signature stored at the top of RAM
+    default 0xa000 if MACH_STM32F401 && STM32_KATAPULT_START_8000
     default 0x20000 if MACH_STM32F207
     default 0x10000 if MACH_STM32F401
     default 0x20000 if MACH_STM32F4x5 || MACH_STM32F446
@@ -232,7 +235,7 @@ config STM32_DFU_ROM_ADDRESS
 ######################################################################
 
 choice
-    prompt "Build Katapult deployment application"
+    prompt "Build Katapult deployment application" if !STM32_KATAPULT_START_8000
     config STM32_FLASH_START_0000
         bool "Do not build"
     config STM32_FLASH_START_2000
@@ -488,8 +491,20 @@ config STM32_CANBUS_PH13_PH14
 # Flash settings
 ######################################################################
 
+choice
+    prompt "Katapult start address" if LOW_LEVEL_OPTIONS && (MACH_STM32F401 || MACH_STM32F446)
+    help
+        Select 0x8008000 if a stock bootloader occupies the first 32KiB
+        of flash and is to be kept. That bootloader then starts Katapult,
+        and Katapult starts the application at the 64KiB offset.
+    config STM32_KATAPULT_START_0000
+        bool "0x8000000"
+    config STM32_KATAPULT_START_8000
+        bool "0x8008000 (behind a 32KiB stock bootloader)"
+endchoice
 config FLASH_START
     hex
+    default 0x8008000 if STM32_KATAPULT_START_8000
     default 0x8000000
 
 choice
@@ -497,17 +512,20 @@ choice
     config STM32_APP_START_20000
         bool "128KiB offset" if MACH_STM32H7 && !MACH_STM32H750
     config STM32_APP_START_8000
-        bool "32KiB offset" if MACH_STM32F2 || MACH_STM32F4 || MACH_STM32H750
+        bool "32KiB offset" if (MACH_STM32F2 || MACH_STM32F4 || MACH_STM32H750) && !STM32_KATAPULT_START_8000
     config STM32_APP_START_4000
-        bool "16KiB offset" if MACH_STM32F2 || MACH_STM32F4
+        bool "16KiB offset" if (MACH_STM32F2 || MACH_STM32F4) && !STM32_KATAPULT_START_8000
     config STM32_APP_START_2000
         bool "8KiB offset" if MACH_STM32F0 || MACH_STM32F1 || MACH_STM32G0 || MACH_STM32G4
     config STM32_APP_START_1000
         bool "4KiB offset" if MACH_STM32F0 || MACH_STM32F1 || MACH_STM32G0
+    config STM32_APP_START_10000
+        bool "64KiB offset" if MACH_STM32F401 || MACH_STM32F446
 endchoice
 
 config LAUNCH_APP_ADDRESS
     hex
+    default 0x8010000 if STM32_APP_START_10000
     default 0x8020000 if STM32_APP_START_20000
     default 0x8008000 if STM32_APP_START_8000
     default 0x8004000 if STM32_APP_START_4000
